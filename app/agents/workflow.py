@@ -107,40 +107,106 @@ def answer_generation_node(state: ResearchWorkflowState):
 
 
 # ==========================================
+# CONDITIONAL ROUTING
+# ==========================================
+
+def route_after_research(state: ResearchWorkflowState):
+
+    research_data = state.get("research_data", {})
+
+    if research_data.get("sources"):
+        return "continue"
+
+    return "stop"
+
+
+def route_after_retrieval(state: ResearchWorkflowState):
+
+    if state.get("retrieved_chunks"):
+        return "continue"
+
+    return "stop"
+
+
+# ==========================================
+# ERROR HANDLING NODE
+# ==========================================
+
+def insufficient_evidence_node(state: ResearchWorkflowState):
+
+    research_data = state.get("research_data", {})
+
+    if not research_data.get("sources"):
+        error_message = (
+            "Research failed: No web sources were collected."
+        )
+    else:
+        error_message = (
+            "Research failed: No relevant evidence was retrieved."
+        )
+
+    print("\n[Workflow] " + error_message)
+
+    return {
+        "error": error_message
+    }
+
+
+
+# ==========================================
 # BUILD LANGGRAPH WORKFLOW
 # ==========================================
+
 
 def build_research_workflow():
 
     workflow = StateGraph(ResearchWorkflowState)
 
-    # Register nodes.
+    # Register nodes
     workflow.add_node("research", research_node)
-
-    workflow.add_node(
-        "rag_retrieval",
-        rag_retrieval_node
-    )
-
+    workflow.add_node("rag_retrieval", rag_retrieval_node)
     workflow.add_node("analysis", analysis_node)
+    workflow.add_node("answer_generation", answer_generation_node)
 
     workflow.add_node(
-        "answer_generation",
-        answer_generation_node
+        "insufficient_evidence",
+        insufficient_evidence_node
     )
 
-    # Connect nodes.
+    # Starting point
     workflow.add_edge(START, "research")
 
-    workflow.add_edge("research", "rag_retrieval")
+    # Decision after research
+    workflow.add_conditional_edges(
+        "research",
+        route_after_research,
+        {
+            "continue": "rag_retrieval",
+            "stop": "insufficient_evidence"
+        }
+    )
 
-    workflow.add_edge("rag_retrieval", "analysis")
+    # Decision after retrieval
+    workflow.add_conditional_edges(
+        "rag_retrieval",
+        route_after_retrieval,
+        {
+            "continue": "analysis",
+            "stop": "insufficient_evidence"
+        }
+    )
 
+    # Normal workflow
     workflow.add_edge("analysis", "answer_generation")
-
     workflow.add_edge("answer_generation", END)
 
+    # Failure workflow
+    workflow.add_edge("insufficient_evidence", END)
+
     return workflow.compile()
+
+
+research_workflow = build_research_workflow()
 
 
 # Create compiled workflow.
