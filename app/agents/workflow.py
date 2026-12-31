@@ -8,7 +8,7 @@ from app.agents.analyzer import research_analyzer
 from app.agents.answer_generator import answer_generator
 
 from app.rag.pipeline import RAGPipeline
-
+from app.agents.report_generator import report_generator
 
 # ==========================================
 # NODE 1: RESEARCH NODE
@@ -107,6 +107,29 @@ def answer_generation_node(state: ResearchWorkflowState):
 
 
 # ==========================================
+# NODE 5: REPORT GENERATION NODE
+# ==========================================
+
+def report_generation_node(state: ResearchWorkflowState):
+
+    print("\n[Report Node] Generating research report...")
+
+    report = report_generator.generate_report(
+        question=state["question"],
+        research_data=state["research_data"],
+        retrieved_chunks=state["retrieved_chunks"],
+        analysis=state["analysis"],
+        generated_answer=state["generated_answer"]
+    )
+
+    print("[Report Node] Research report generated successfully.")
+
+    return {
+        "report": report
+    }
+
+
+# ==========================================
 # CONDITIONAL ROUTING
 # ==========================================
 
@@ -167,6 +190,7 @@ def build_research_workflow():
     workflow.add_node("rag_retrieval", rag_retrieval_node)
     workflow.add_node("analysis", analysis_node)
     workflow.add_node("answer_generation", answer_generation_node)
+    workflow.add_node("report_generation", report_generation_node)
 
     workflow.add_node(
         "insufficient_evidence",
@@ -198,8 +222,9 @@ def build_research_workflow():
 
     # Normal workflow
     workflow.add_edge("analysis", "answer_generation")
-    workflow.add_edge("answer_generation", END)
-
+    workflow.add_edge("answer_generation", "report_generation")
+    workflow.add_edge("report_generation", END)
+    
     # Failure workflow
     workflow.add_edge("insufficient_evidence", END)
 
