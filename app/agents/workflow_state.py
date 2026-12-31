@@ -24,3 +24,5 @@ class ResearchWorkflowState(TypedDict):
 
     # Workflow error information
     error: NotRequired[str]
+
+    report: NotRequired[str]
