@@ -52,6 +52,15 @@ class ResearchAnalyzer:
                 "content": source.get("content", "")[:2000]
             })
 
+        # Extract allowed source IDs
+
+        valid_ids = {
+            source["source_id"]
+            for source in formatted_sources
+        }
+
+        allowed_ids = ", ".join(sorted(valid_ids))
+
         # Prepare the LLM prompt
 
         prompt = f"""
@@ -64,6 +73,9 @@ RESEARCH QUESTION:
 
 SOURCES:
 {json.dumps(formatted_sources, indent=2)}
+
+ALLOWED SOURCE IDS:
+{allowed_ids}
 
 YOUR TASK:
 
@@ -82,7 +94,10 @@ IMPORTANT RULES:
 - Do not invent statistics or facts.
 - Do not treat source claims as independently verified facts.
 - Clearly identify insufficient or conflicting evidence.
-- Use only the supplied source IDs.
+- Use ONLY the source IDs listed under ALLOWED SOURCE IDS.
+- Never create new source IDs.
+- Never use chunk IDs.
+- Every finding must have at least one valid source ID.
 - Return valid JSON only.
 - Do not include Markdown code fences.
 
@@ -126,18 +141,17 @@ REQUIRED JSON FORMAT:
 
             analysis = ResearchAnalysis.model_validate(data)
 
-            # Validate source references
-
-            valid_ids = {
-                source["source_id"]
-                for source in formatted_sources
-            }
+            # Strict source reference validation
 
             for finding in analysis.key_findings:
 
-                if not set(finding.source_ids).issubset(valid_ids):
+                invalid_ids = (
+                    set(finding.source_ids) - valid_ids
+                )
+
+                if invalid_ids:
                     raise ValueError(
-                        "Unknown source ID found in research analysis."
+                        f"Unknown source IDs found: {invalid_ids}"
                     )
 
             return analysis
